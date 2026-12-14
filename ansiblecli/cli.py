@@ -7,7 +7,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from ansiblecli import __version__, database
+from ansiblecli import __version__, approvals, database
 from ansiblecli.config import (
     APP_DIR,
     CONFIG_FILE,
@@ -359,6 +359,12 @@ def doctor():
     ):
         path = shutil.which(binary)
         row(binary, bool(path), path or f"missing on PATH (needed for {needed_for})")
+
+    watch_cmd = approvals.readable_journal_command()
+    row("tailscaled approval watch", watch_cmd is not None,
+        "approval URLs will be surfaced during runs" if watch_cmd
+        else "cannot read the tailscaled journal (passwordless sudo or "
+             "systemd-journal group needed) — approval URLs won't be shown")
 
     for key in ("playbooks_dir", "playfiles_dir", "inventory_dir"):
         path = Path(get_config(key))

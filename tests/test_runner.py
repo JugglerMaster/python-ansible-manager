@@ -2,6 +2,7 @@ import subprocess
 
 import pytest
 
+from ansiblecli import approvals
 from ansiblecli.runner import SubprocessResult, run_playbook, run_subprocess
 
 
@@ -125,3 +126,29 @@ def test_keyboard_interrupt_terminates_child_process_group(isolated_env, monkeyp
         run_subprocess(["boom"])
 
     assert killed == {"pgid": 999, "sig": signal.SIGTERM}
+
+
+def test_run_subprocess_starts_and_stops_approval_watch(isolated_env, monkeypatch):
+    """The approval watch must be armed around every run and stopped after."""
+    events = []
+
+    class FakeMonitor:
+        def stop(self):
+            events.append("stopped")
+
+    monkeypatch.setattr(approvals, "start_watch", lambda: FakeMonitor())
+
+    class QuickProcess:
+        pid = 1
+        stdout = iter([])
+        returncode = 0
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: QuickProcess())
+
+    result = run_subprocess(["true"])
+
+    assert result is not None
+    assert events == ["stopped"]

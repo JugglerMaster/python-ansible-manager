@@ -7,6 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from ansiblecli import approvals
 from ansiblecli.config import get
 
 
@@ -45,6 +46,10 @@ def run_subprocess(cmd, cwd=None, env=None):
     if env:
         merged_env.update(env)
 
+    # Surface Tailscale SSH approval URLs while the run is in flight; a
+    # Tailscale-held connection otherwise hangs silently with no output.
+    monitor = approvals.start_watch()
+
     try:
         process = subprocess.Popen(
             cmd,
@@ -75,6 +80,9 @@ def run_subprocess(cmd, cwd=None, env=None):
     except OSError as e:
         print(f"Error running command: {e}", file=sys.stderr)
         return None
+    finally:
+        if monitor is not None:
+            monitor.stop()
 
 
 def run_playbook(playbook_path, host=None, check_mode=False, tags=None, extra_vars=None,

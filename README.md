@@ -36,7 +36,8 @@ ansiblecli
 - **Settings menu** — clear run history, clear saved per-project run settings, store the sudo/become password
 - **Become (sudo) support** — set once and playbooks using `become` no longer hang on a sudo prompt; the password travels in a 0600 temp file, never on the command line
 - **Stored run output** — every run's output is captured; open it again from history or with `ansiblecli show <id>`
-- **`ansiblecli doctor`** — checks ansible/sshpass/ssh-keyscan, config paths, inventory, DB and config permissions
+- **Tailscale approval surfacing** — when a host's tailnet ACLs hold an SSH session pending approval, the approval URL (`https://login.tailscale.com/a/...`) is printed in the run output the moment it appears, instead of the run hanging silently
+- **`ansiblecli doctor`** — checks ansible/sshpass/ssh-keyscan, config paths, inventory, DB, config permissions and tailscaled approval-watch availability
 - **Inventory management** — CRUD hosts, group listing, auto-generated YAML inventory
 
 ## Development

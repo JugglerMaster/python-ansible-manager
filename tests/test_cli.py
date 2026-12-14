@@ -159,3 +159,12 @@ def test_run_uses_last_config_and_records_history(projects, monkeypatch):
     assert captured["host"] == "web1"
     rows = database.get_run_history("alpha")
     assert rows and rows[0]["status"] == "success"
+
+
+def test_doctor_reports_approval_watch(isolated_env, monkeypatch):
+    from ansiblecli import approvals
+
+    monkeypatch.setattr(approvals, "readable_journal_command", lambda: None)
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == 0
+    assert "approval watch" in result.output

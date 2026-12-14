@@ -6,7 +6,13 @@ is never touched.
 
 import pytest
 
-from ansiblecli import config, database
+from ansiblecli import approvals, config, database
+
+
+@pytest.fixture(autouse=True)
+def no_real_tailscale_journal(monkeypatch):
+    """Never arm the real tailscaled approval watcher from tests."""
+    monkeypatch.setattr(approvals, "start_watch", lambda *args, **kwargs: None)
 
 
 @pytest.fixture(autouse=True)

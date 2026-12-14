@@ -95,11 +95,21 @@ ansiblecli → Main menu (Run / Inventory / Machine Setup / History / Settings /
   `ansiblecli show <id>` or from the history screen (`show_run_output`,
   `prompt_for_run_output`). The history table shows the `ID` column.
 - `ansiblecli doctor` checks `ansible-playbook`/`sshpass`/`ssh-keyscan`, config paths,
-  inventory file, project count, DB stats and config file permissions
+  inventory file, project count, DB stats, config file permissions and whether the
+  tailscaled journal is readable (approval watching)
 - `config.json` may hold passwords — `save_config()`/`lock_down_config_file()` force mode
   0600; `is_config_exposed()` drives the doctor warning
 - `run_subprocess()` in `runner.py` is the shared streaming subprocess utility used by `run_playbook()` and `run_machine_setup()`
 - `run_subprocess()` uses `preexec_fn=os.setsid` so `KeyboardInterrupt` propagates to the child process tree
+- **Tailscale SSH approval watching** (`approvals.py`): `run_subprocess()` arms
+  `approvals.start_watch()` — a daemon thread tailing the local tailscaled journal
+  (`sudo -n journalctl -u tailscaled -f -n 0`, falling back to plain `journalctl` when
+  readable). When the control plane pushes an approval request
+  (`control says to open URL https://login.tailscale.com/a/...`), the URL is printed
+  immediately — a Tailscale-held SSH connection otherwise hangs silently (this is why
+  Tailscale-resolved host names can stall `Gathering Facts` until approved in a browser).
+  `start_watch()` never raises and returns `None` when the journal can't be read; tests
+  neutralise it via an autouse conftest fixture patching `approvals.readable_journal_command`
 - Machine setup runs the built-in `MACHINE_SETUP_SEQUENCE` (ssh-key scan + ssh-copy-id, then
   sudo.yml / openssh_config.yml / set_hostname.yml / basics.yml / unattendedInstall.yml /
   reboot.yml) against `<host>` via the same `become_password_args()` helper as normal runs
