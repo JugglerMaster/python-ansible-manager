@@ -17,6 +17,11 @@ DEFAULT_CONFIG = {
     "machine_setup_become_pass": "",
     "machine_setup_default_hostname": "",
     "become_password": "",
+    # Sudo binary ansible should use for become. Ubuntu 26.04+ ships sudo-rs,
+    # whose wrapped password prompt older ansible-core can't match; set this
+    # to /usr/bin/sudo.ws (traditional sudo) on those hosts. Machine setup
+    # auto-detects it per host when this is empty.
+    "become_exe": "",
 }
 
 

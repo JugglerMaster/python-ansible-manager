@@ -1,9 +1,19 @@
+import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from ansiblecli import approvals
-from ansiblecli.runner import SubprocessResult, run_playbook, run_subprocess
+from ansiblecli.runner import (
+    BECOME_TIMEOUT_SIGNATURE,
+    SUDO_RS_HINT,
+    SubprocessResult,
+    become_password_args,
+    become_timeout_hint,
+    run_playbook,
+    run_subprocess,
+)
 
 
 class FakeProcess:
@@ -152,3 +162,72 @@ def test_run_subprocess_starts_and_stops_approval_watch(isolated_env, monkeypatc
 
     assert result is not None
     assert events == ["stopped"]
+
+
+# ------------------------------------------------- sudo-rs become-exe workaround
+
+def test_become_password_args_includes_become_exe():
+    with become_password_args("pw", "/usr/bin/sudo.ws") as args:
+        payload = json.loads(Path(args[1][1:]).read_text())
+    assert payload == {"ansible_become_password": "pw",
+                       "ansible_become_exe": "/usr/bin/sudo.ws"}
+
+
+def test_become_password_args_exe_only_without_password():
+    with become_password_args(None, "/usr/bin/sudo.ws") as args:
+        payload = json.loads(Path(args[1][1:]).read_text())
+    assert payload == {"ansible_become_exe": "/usr/bin/sudo.ws"}
+
+
+def test_become_password_args_no_password_no_exe_yields_no_args():
+    with become_password_args(None, None) as args:
+        assert args == []
+
+
+def test_become_timeout_hint_matches_privilege_escalation_timeout():
+    output = ('fatal: [h]: FAILED! => {"msg": "Timeout (12s) waiting for '
+              'privilege escalation prompt: "}')
+    assert BECOME_TIMEOUT_SIGNATURE in output
+    assert become_timeout_hint(output) == SUDO_RS_HINT
+
+
+def test_become_timeout_hint_none_for_other_output():
+    assert become_timeout_hint("PLAY RECAP\nweb1 : ok=1 failed=0") is None
+    assert become_timeout_hint("") is None
+    assert become_timeout_hint(None) is None
+
+
+def test_run_playbook_prints_sudo_rs_hint_on_become_timeout(isolated_env, monkeypatch, capsys):
+    isolated_env.hosts_file.parent.mkdir(parents=True, exist_ok=True)
+    isolated_env.hosts_file.write_text("all:\n  hosts: {}\n")
+
+    def fake_popen(cmd, **kwargs):
+        return FakeProcess(['fatal: Timeout (12s) waiting for privilege escalation prompt: \n'],
+                           returncode=2)
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    run_playbook("p.yml")
+
+    out = capsys.readouterr().out
+    assert "sudo-rs" in out
+    assert "sudo.ws" in out
+
+
+def test_run_playbook_uses_configured_become_exe(isolated_env, monkeypatch):
+    from ansiblecli import config
+    isolated_env.hosts_file.parent.mkdir(parents=True, exist_ok=True)
+    isolated_env.hosts_file.write_text("all:\n  hosts: {}\n")
+    config.set_key("become_exe", "/usr/bin/sudo.ws")
+
+    payloads = []
+
+    def fake_popen(cmd, **kwargs):
+        for arg in cmd:
+            if arg.startswith("@"):
+                payloads.append(json.loads(Path(arg[1:]).read_text()))
+        return FakeProcess(["ok\n"])
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    run_playbook("p.yml")
+
+    assert payloads and payloads[0].get("ansible_become_exe") == "/usr/bin/sudo.ws"

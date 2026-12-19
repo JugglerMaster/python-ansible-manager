@@ -335,3 +335,32 @@ def test_settings_menu_offers_become_password(monkeypatch):
 
     interactive.settings_menu()
     assert config.get("become_password") == "pw"
+
+
+def test_settings_can_set_become_exe(isolated_env, monkeypatch):
+    monkeypatch.setattr(interactive, "ask_text", lambda *a, **kw: "/usr/bin/sudo.ws")
+    monkeypatch.setattr(interactive, "pause", lambda *a, **kw: None)
+
+    interactive._settings_set_become_exe()
+
+    assert config.get("become_exe") == "/usr/bin/sudo.ws"
+
+
+def test_settings_can_clear_become_exe(isolated_env, monkeypatch):
+    config.set_key("become_exe", "/usr/bin/sudo.ws")
+    monkeypatch.setattr(interactive, "ask_text", lambda *a, **kw: "")
+    monkeypatch.setattr(interactive, "pause", lambda *a, **kw: None)
+
+    interactive._settings_set_become_exe()
+
+    assert config.get("become_exe") == ""
+
+
+def test_settings_menu_offers_become_exe(monkeypatch):
+    answers = iter(["become_exe", interactive.BACK])
+    monkeypatch.setattr(interactive, "ask_select", lambda *a, **kw: next(answers))
+    monkeypatch.setattr(interactive, "ask_text", lambda *a, **kw: "/usr/bin/sudo.ws")
+    monkeypatch.setattr(interactive, "pause", lambda *a, **kw: None)
+
+    interactive.settings_menu()
+    assert config.get("become_exe") == "/usr/bin/sudo.ws"

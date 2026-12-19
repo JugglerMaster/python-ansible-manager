@@ -84,11 +84,26 @@ ansiblecli → Main menu (Run / Inventory / Machine Setup / History / Settings /
 - `add_run()` accepts optional `started_at`, `finished_at`, `recap` params
 - Picker actions return `(project_dict, action_string)` — actions: `run`, `settings`, `history`, `view`
 - `host=None` means run against all hosts (no `-l` flag); stored as `"__all__"` sentinel in prompts
-- Settings menu items: Clear run history, Clear saved run settings, Set become (sudo) password
+- Settings menu items: Clear run history, Clear saved run settings, Set become (sudo) password, Set become executable
 - **Become (sudo) password**: config key `become_password`; delivered via a 0600 temp
   JSON file + `--extra-vars @file` (`runner.become_password_args`). Never put it in argv
   (`ps`) — env vars alone are ignored by ansible, so `become` tasks would hang.
   `run_machine_setup()` uses the same helper so machine setup stays identical to normal runs.
+- **sudo-rs workaround** (`become_exe`): Ubuntu 26.04+ ships sudo-rs as `/usr/bin/sudo`,
+  which wraps ansible's `-p` prompt (`[sudo: [sudo via ansible, key=...] password:]`)
+  so ansible-core < 2.20.11 never matches it — every become call dies with
+  "Timeout (12s) waiting for privilege escalation prompt". Fix: point ansible at the
+  traditional sudo binary (`/usr/bin/sudo.ws`, installed alongside) via config key
+  `become_exe`. It must be scoped to the target host only — a global
+  `-e ansible_become_exe` also hits tasks delegated to the control host, where the
+  override binary doesn't exist ("/usr/bin/sudo.ws: not found"). So machine setup
+  uses a 0600 temp YAML inventory (`machinesetup.setup_inventory`, JSON-is-valid-YAML)
+  carrying the host var instead of an extra-var; without an override it keeps the
+  inline `-i host,` list. The become password stays global (delegated tasks need it).
+  `run_machine_setup()` auto-detects the override on the target (BatchMode ssh probe,
+  after ssh-copy-id) when `become_exe` is unset. `runner.become_timeout_hint()` prints
+  an actionable hint when a run's output shows the prompt-timeout signature.
+  Fixed upstream in ansible-core 2.20.11 / 2.21.6.
 - **Cancelled runs**: Ctrl-C is caught in `_do_run()` and in `cli.run`, recorded with
   `status="cancelled"`, `exit_code=130` (previously Ctrl-C lost the history entry).
 - **Stored output**: every run's stdout is kept in `run_history.output`; re-open it with
@@ -171,6 +186,7 @@ Config keys for Machine Setup:
 |---|---|
 | `machine_setup_become_pass` | Default password stored once and reused for SSH login (via `sshpass`) and for ansible become (via `--extra-vars @file`) |
 | `machine_setup_default_hostname` | Default hostname passed to `set_hostname.yml` (overridable with `--hostname`) |
+| `become_exe` | Sudo binary for ansible become (e.g. `/usr/bin/sudo.ws` on sudo-rs hosts); empty = use target default, and machine setup auto-detects a traditional sudo on the target |
 
 The built-in sequence targets the host with an inline inventory (`-i <host>,`) so it works even before the host is added to inventory. The SSH password is never put in argv (only in the `SSHPASS` environment), and ansible's become password is never put in argv (it goes through a 0600 temp JSON file).
 

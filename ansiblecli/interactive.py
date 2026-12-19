@@ -671,10 +671,12 @@ def machine_setup_menu():
     become_pass = ssh_pass
 
     # Summary and confirm
+    become_exe = get_config("become_exe") or ""
     render_screen("Machine Setup", [
         f"Host:       [bold]{host}[/bold]",
         f"Hostname:   [bold]{hostname}[/bold]" if hostname else "Hostname:   [dim]not set[/dim]",
         f"Password:   {'[green]configured[/green]' if become_pass else '[dim]none[/dim]'}",
+        f"Sudo:       [bold]{become_exe}[/bold]" if become_exe else "Sudo:       [dim]auto-detect[/dim]",
     ])
 
     if not ask_confirm("Run machine setup?", default=True):
@@ -754,6 +756,30 @@ def _settings_set_become_password():
     pause()
 
 
+def _settings_set_become_exe():
+    console.print("[dim]Sudo binary ansible should use for 'become'.[/dim]")
+    console.print("[dim]Ubuntu 26.04+ ships sudo-rs, which older ansible-core can't[/dim]")
+    console.print("[dim]match its password prompt against — set /usr/bin/sudo.ws[/dim]")
+    console.print("[dim](traditional sudo) on those hosts. Machine setup auto-detects it.[/dim]")
+    current = get_config("become_exe") or ""
+    if current:
+        console.print(f"[dim]Current: {current}[/dim]")
+    else:
+        console.print("[dim]Current: (not set — use target default / auto-detect)[/dim]")
+    path = ask_text("Become executable path (blank to clear):", default=current)
+    if path is None:
+        console.print("[dim]Cancelled.[/dim]")
+        pause()
+        return
+    path = path.strip()
+    set_key("become_exe", path)
+    if path:
+        console.print(f"[green]Saved — ansible will use [bold]{path}[/bold] for become.[/green]")
+    else:
+        console.print("[green]Cleared — ansible will use the target's default sudo.[/green]")
+    pause()
+
+
 def _settings_clear_last_config():
     if ask_confirm("Clear saved run settings for all projects?"):
         database.clear_last_config()
@@ -768,11 +794,13 @@ def settings_menu():
         ("   Clear run history", "clear_history"),
         ("   Clear saved run settings", "clear_config"),
         ("   Set become (sudo) password", "become_pass"),
+        ("   Set become executable", "become_exe"),
     ]
     handlers = {
         "clear_history": _settings_clear_history,
         "clear_config": _settings_clear_last_config,
         "become_pass": _settings_set_become_password,
+        "become_exe": _settings_set_become_exe,
     }
     run_menu("Settings", "Settings:", items, dispatch_from(handlers))
 
